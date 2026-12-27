@@ -56,7 +56,7 @@ const fa=()=>firebase.app(APP).auth(),fs=()=>firebase.app(APP).firestore();</scr
 <div id="tor"><section>
 <h1>Aufträge</h1>
 <p>Melde dich an oder erstelle ein Konto, um die App zu benutzen.</p>
-<p><small>Version 7</small></p>
+<p><small>Version 8</small></p>
 <div id="kliste2"></div>
 <div id="kaus"><input id="kmail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Benutzername" aria-label="Benutzername">
 <input id="kpw" type="password" autocomplete="current-password" placeholder="Passwort (mind. 6 Zeichen)" aria-label="Passwort">
@@ -188,7 +188,7 @@ function sammelknoepfe(){$('sammel').replaceChildren(...sammelrechnungen(s.verla
 k.onclick=async()=>{try{await navigator.clipboard.writeText(r.text);k.textContent='Kopiert ✓'}catch(e){const f=el('textarea','');f.value=r.text;f.rows=8;f.style.cssText='width:100%;margin-top:.5rem';box.append(f);f.select();k.textContent='Unten markieren und kopieren'}};
 const z=el('button','Alles bezahlt ('+r.name+')');z.style.cssText='width:100%;margin-top:.3rem;color:#fff;background:#1b7f3b';let sicher=false,t;
 z.onclick=()=>{if(!sicher){sicher=true;z.textContent='Nochmal tippen: '+r.summe+' als bezahlt markieren';t=setTimeout(()=>{sicher=false;z.textContent='Alles bezahlt ('+r.name+')'},4000);return}
-clearTimeout(t);for(const v of r.posten)v.p=true;speichern()};
+clearTimeout(t);for(const v of r.posten)if(!v.gid)v.p=true;speichern()};z.hidden=r.posten.every(v=>v.gid);
 box.append(k,z);return box}))}
 function rechnungstext(v){const t=v.t||v,m=t.match(/^(.*?): \d+:\d\d:\d\d = \+([\d.]+,\d\d)/);if(!m||!v.d)return '';
 const name=v.w??(m[1].match(/ für (.+)$/)||[])[1]??'',auftrag=name&&m[1].endsWith(' für '+name)?m[1].slice(0,-(' für '+name).length):m[1];
@@ -263,7 +263,7 @@ r.append(info,go,weg);li.append(r);return li}));
 if(!s.auftraege.length)$('liste').append(el('li','Noch keine Aufträge. Tippe unten auf „Neuer Auftrag“.'));
 sammelknoepfe();
 $('verlauf').replaceChildren(...sortiert().map(([v,i])=>{const t=v.t||v,li=el('li',t);if(v.d)li.append(el('br',''),el('small',new Date(v.d).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' Uhr'));if(t.startsWith('Abgezogen: '))return li;
-const b=el('button',v.p?'Bezahlt':'Noch nicht bezahlt');b.style.cssText='color:#fff;background:'+(v.p?'#1b7f3b':'#c62828');b.onclick=()=>{s.verlauf[i]={t,d:v.d,w:v.w,p:!v.p};speichern()};li.append(el('br',''),b);if(!v.p){if(v.d&&zuAlt(v.d)){li.style.cssText+=';border-left:4px solid #e5484d;padding-left:.6rem';const w=el('small',' ⚠ Älter als 14 Tage');w.style.cssText='color:#e5484d;font-weight:700';li.append(w)}kopierknopf(li,v);erinnern(li,t,v.d)}return li}));
+const b=v.gid&&window.gruppenstatus?gruppenstatus(v):el('button',v.p?'Bezahlt':'Noch nicht bezahlt');if(!v.gid){b.style.cssText='color:#fff;background:'+(v.p?'#1b7f3b':'#c62828');b.onclick=()=>{s.verlauf[i]={t,d:v.d,w:v.w,p:!v.p};speichern()}}li.append(el('br',''),b);if(!v.p){if(v.d&&zuAlt(v.d)){li.style.cssText+=';border-left:4px solid #e5484d;padding-left:.6rem';const w=el('small',' ⚠ Älter als 14 Tage');w.style.cssText='color:#e5484d;font-weight:700';li.append(w)}kopierknopf(li,v);erinnern(li,t,v.d)}return li}));
 if(!s.verlauf.length)$('verlauf').append(el('li','Noch nichts erledigt.'));
 else if(!$('verlauf').children.length)$('verlauf').append(el('li','Keine Einträge für diese Personen.'));
 }
@@ -279,7 +279,7 @@ $('pause').onclick=()=>{const a=s.aktiv;if(a.start){a.summe=ms();a.start=0}else 
 $('ende').onclick=()=>{const a=s.aktiv;a.summe=ms();a.start=0;a.fertig=true;a.ende=Date.now();sag('');speichern()};
 $('zurueck').onclick=()=>{s.aktiv.fertig=false;s.aktiv.extra=false;speichern()};
 $('extra').onclick=()=>{s.aktiv.extra=!s.aktiv.extra;speichern()};
-$('gut').onclick=()=>{const w=$('trink').value.trim(),t=cent(w);if(w&&!t&&!/^0([.,]0*)?\s*€?$/.test(w))return sag('Bitte das Trinkgeld als Zahl eingeben, z. B. 2,50.');const plus=s.aktiv.extra?mehr():0,c=basis()+plus,vorher=s.spar||0,insZiel=!!(s.wohin&&s.wohin[s.aktiv.person||'']);if(insZiel)s.spar=vorher+c+t;else s.geld+=c+t;s.gesamt+=c+t;if(s.ziel&&vorher<s.ziel&&(s.spar||0)>=s.ziel)feuerwerk();if(s.aktiv.auftraggeber&&window.meldeErledigt)meldeErledigt(s.aktiv,c+t);log(titel(s.aktiv)+': '+dauer(ms())+' = +'+euro(c)+(t?' und '+euro(t)+' Trinkgeld':'')+(plus?' (davon '+euro(plus)+' über dem Limit)':'')+(insZiel?' (ins Ziel)':''),s.aktiv.ende,s.aktiv.person);sag(euro(c+t)+' gutgeschrieben.');s.aktiv=null;$('trink').value='';speichern()};
+$('gut').onclick=()=>{const w=$('trink').value.trim(),t=cent(w);if(w&&!t&&!/^0([.,]0*)?\s*€?$/.test(w))return sag('Bitte das Trinkgeld als Zahl eingeben, z. B. 2,50.');const plus=s.aktiv.extra?mehr():0,c=basis()+plus,vorher=s.spar||0,insZiel=!!(s.wohin&&s.wohin[s.aktiv.person||'']);const grp=!!(s.aktiv.auftraggeber&&window.meldeErledigt);if(!grp){if(insZiel)s.spar=vorher+c+t;else s.geld+=c+t}s.gesamt+=c+t;if(!grp&&s.ziel&&vorher<s.ziel&&(s.spar||0)>=s.ziel)feuerwerk();const gid=grp?meldeErledigt(s.aktiv,c+t):'';log(titel(s.aktiv)+': '+dauer(ms())+' = +'+euro(c)+(t?' und '+euro(t)+' Trinkgeld':'')+(plus?' (davon '+euro(plus)+' über dem Limit)':'')+(insZiel&&!grp?' (ins Ziel)':''),s.aktiv.ende,s.aktiv.person);if(gid)s.verlauf[0].gid=gid;sag(grp?euro(c+t)+' erfasst. Gutschrift bei Überweisung.':euro(c+t)+' gutgeschrieben.');s.aktiv=null;$('trink').value='';speichern()};
 $('zielBtn').onclick=()=>{const c=cent($('ziel').value);let l=$('zlink').value.trim();if(l&&!/^https?:\/\//i.test(l))l='https://'+l;
 if(!c&&!(l&&s.ziel))return sag('Bitte einen Zielbetrag eingeben.');if(c){s.ziel=c;s.link=l}else s.link=l;$('ziel').value='';sag('');speichern()};
 $('einloesen').onclick=()=>{const c=s.ziel;if(!c||(s.spar||0)<c)return;s.spar-=c;s.ziel=0;s.link='';log('Abgezogen: Ziel −'+euro(c)+mitGrund('gz'));sag('Ziel eingelöst, '+euro(c)+' abgezogen.');speichern()};
@@ -394,9 +394,28 @@ const ich=()=>{const e=auth.currentUser&&auth.currentUser.email;return e&&e.ends
 const an=()=>s.modus==='gruppe',gr=id=>db.collection('gruppen').doc(id);
 const melde=t=>{$('gmeld').textContent=$('gmeld2').textContent=t};
 let key='',stopp=null,stopp2=null,jobs=[],auf=false,meine=[];
-window.meldeErledigt=(a,betrag)=>gr(a.gruppe).collection('erledigt').add({name:a.name,auftraggeber:a.auftraggeber,macher:auth.currentUser.uid,von:ich(),betrag,d:Date.now()}).catch(()=>sag('Der Auftraggeber sieht den Auftrag nicht. Bitte Regeln und Internet prüfen.'));
+window.meldeErledigt=(a,betrag)=>{const r=gr(a.gruppe).collection('erledigt').doc();r.set({name:a.name,auftraggeber:a.auftraggeber,macher:auth.currentUser.uid,von:ich(),betrag,d:Date.now(),status:'offen'}).catch(()=>sag('Der Auftraggeber sieht den Auftrag nicht. Bitte Regeln und Internet prüfen.'));return a.gruppe+'/'+r.id};
+let gemacht={},stopp3=null;
+const satz=(gid,status)=>{const[g,id]=gid.split('/');return gr(g).collection('erledigt').doc(id).update({status}).catch(()=>sag('Das hat nicht geklappt. Bitte Internet und Regeln prüfen.'))};
+const knopf=(t,f,farbe)=>{const b=el('button',t);b.type='button';b.style.cssText='margin:.3rem .3rem 0 0;color:#fff;background:'+farbe;b.onclick=f;return b};
+// Person B: Status sehen und Barzahlung bestätigen
+window.gruppenstatus=v=>{const box=el('span',''),st=gemacht[v.gid];
+if(v.p)box.append(el('small','✓ Bezahlt'));else if(st==='bar')box.append(el('small','Als bar bezahlt gemeldet. Geld erhalten?'),el('br',''),knopf('Ja, erhalten',()=>satz(v.gid,'bezahlt'),'#1b7f3b'),knopf('Nein',()=>satz(v.gid,'offen'),'#c62828'));else box.append(el('small','Wartet auf Bezahlung'));return box};
+// Überweisung gutschreiben (nur einmal, weil der Eintrag danach bezahlt ist)
+let letzte=[],laeuft=false;const gemeldet=new Set();
+function eingang(){if(laeuft)return;laeuft=true;let neu=false;for(const d of letzte){const x=d.data(),gid=s.gruppe+'/'+d.id;gemacht[gid]=x.status;const v=s.verlauf.find(v=>v.gid===gid);if(!v)continue;
+if(!v.p&&(x.status==='ueberwiesen'||x.status==='bezahlt')){if(x.status==='ueberwiesen')s.geld+=x.betrag;v.p=true;neu=true}
+}
+if(neu)speichern();laeuft=false}
+// Person A: überweisen oder bar bezahlen
+async function zahlen(x,status){if(status==='ueberwiesen'&&s.geld<x.betrag)return sag('Nicht genug Guthaben.'),melde('Nicht genug Guthaben.');
+const ref=gr(s.gruppe).collection('erledigt').doc(x.id);
+try{await db.runTransaction(async tx=>{const d=await tx.get(ref);if(d.data().status!=='offen')throw 0;tx.update(ref,{status})})}catch(e){return melde('Das hat nicht geklappt. Bitte Internet und Regeln prüfen.')}
+if(status==='ueberwiesen'){s.geld-=x.betrag;log('Abgezogen: −'+euro(x.betrag)+' (Überweisung an '+gross(x.von)+': '+x.name+')');speichern()}}
+function zahlknoepfe(li,x){li.append(el('br',''));if(x.status==='offen'){let sicher=false;const u=knopf('Überweisen',()=>{if(!sicher){sicher=true;u.textContent='Nochmal tippen: '+euro(x.betrag);return}u.disabled=true;zahlen(x,'ueberwiesen')},'#1557c0');li.append(u,knopf('Bar bezahlt',()=>zahlen(x,'bar'),'#555'))}
+else li.append(el('small',{bar:'Bar: wartet auf Bestätigung',ueberwiesen:'✓ Überwiesen',bezahlt:'✓ Bezahlt'}[x.status]||''))}
 function reiter(){const g=an()&&!!s.gruppe&&!!ich();if(!g)auf=false;$('vtabs').hidden=!g;$('aliste').hidden=!auf;$('vsec').classList.toggle('auf',auf);$('ter').className=auf?'leise':'';$('tauf').className=auf?'':'leise';
-$('aliste').replaceChildren(...meine.map(x=>{const li=el('li',x.name);li.append(el('br',''),el('small','Erledigt von '+gross(x.von)+' · '+euro(x.betrag)+' · '+new Date(x.d).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})));return li}));
+$('aliste').replaceChildren(...meine.map(x=>{const li=el('li',x.name);li.append(el('br',''),el('small','Erledigt von '+gross(x.von)+' · '+euro(x.betrag)+' · '+new Date(x.d).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})));zahlknoepfe(li,x);return li}));
 if(!meine.length)$('aliste').append(el('li','Noch keiner deiner Aufträge wurde erledigt.'))}
 $('ter').onclick=()=>{auf=false;reiter()};$('tauf').onclick=()=>{auf=true;reiter()};
 async function nehmen(j){if(s.aktiv)return melde('Beende zuerst deinen laufenden Auftrag.');
@@ -415,10 +434,11 @@ $('mein').checked=!g;$('mgr').checked=g;$('gbox').hidden=!g;$('gform').hidden=!i
 $('gname').textContent=drin?'Deine Gruppe: '+s.gruppe:ich()?'':'Für Gruppen brauchst du zuerst einen Benutzernamen.';
 for(const id of ['person','chips'])$(id).style.display=g?'none':'';
 $('liste').hidden=g;$('gliste').hidden=!drin;$('ghinweis').hidden=!g||drin;
-const k=drin?auth.currentUser.uid+'/'+s.gruppe:'';reiter();if(k===key)return;key=k;if(stopp)stopp();if(stopp2)stopp2();stopp=stopp2=null;jobs=[];meine=[];reiter();$('gliste').replaceChildren();melde('');
-if(k)stopp2=gr(s.gruppe).collection('erledigt').where('auftraggeber','==',auth.currentUser.uid).onSnapshot(q=>{meine=q.docs.map(d=>d.data()).sort((a,b)=>b.d-a.d);reiter()},()=>melde('Kein Zugriff. Sind die neuen Regeln veröffentlicht?'));
+const k=drin?auth.currentUser.uid+'/'+s.gruppe:'';reiter();if(k===key)return;key=k;if(stopp)stopp();if(stopp2)stopp2();if(stopp3)stopp3();stopp=stopp2=stopp3=null;jobs=[];meine=[];gemacht={};letzte=[];reiter();$('gliste').replaceChildren();melde('');
+if(k)stopp2=gr(s.gruppe).collection('erledigt').where('auftraggeber','==',auth.currentUser.uid).onSnapshot(q=>{meine=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.d-a.d);reiter()},()=>melde('Kein Zugriff. Sind die neuen Regeln veröffentlicht?'));
+if(k)stopp3=gr(s.gruppe).collection('erledigt').where('macher','==',auth.currentUser.uid).onSnapshot(q=>{letzte=q.docs;gemacht=Object.fromEntries(q.docs.map(d=>[s.gruppe+'/'+d.id,d.data().status]));zeigen()},()=>{});
 if(k)stopp=gr(s.gruppe).collection('auftraege').onSnapshot(q=>{jobs=q.docs.map(d=>({...d.data(),id:d.id}));liste()},()=>{key='';melde('Kein Zugriff auf die Gruppe. Regeln und Internet prüfen.')})}
-const alt=zeigen;window.zeigen=()=>{alt();gruppe()};
+const alt=zeigen;window.zeigen=()=>{alt();gruppe();eingang()};
 auth.onAuthStateChanged(()=>zeigen());
 $('mein').onchange=()=>{s.modus='einzel';speichern()};$('mgr').onchange=()=>{s.modus='gruppe';speichern()};
 async function rein(neu){const g=$('gn').value.trim().toLowerCase(),p=$('gp').value,u=auth.currentUser.uid;
