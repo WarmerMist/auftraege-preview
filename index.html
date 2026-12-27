@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aufträge</title>
+<meta name="claude:search" content="Aufträge: App mit Stundenlohn und Timer. Man legt Aufträge an, stoppt die Zeit, sieht den Verdienst, spart auf ein Geldziel und zieht Geld wieder ab. Stundenzettel und Verdienstrechner ohne Zahlungen.">
+<style>
+:root{color-scheme:light;--bg:#eef2f6;--card:#fff;--ink:#17222e;--mut:#5b6877;--line:#d5dde6;--acc:#1557c0;--on:#fff;--coin:#e8a800;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#101820;--card:#19242f;--ink:#e8eef4;--mut:#9aa8b7;--line:#2d3b4a;--acc:#6ea8ff;--on:#08101a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#101820;--card:#19242f;--ink:#e8eef4;--mut:#9aa8b7;--line:#2d3b4a;--acc:#6ea8ff;--on:#08101a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1rem}
+h1{font-size:1.5rem}h2{font-size:1.05rem;margin:0 0 .6rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem;margin-bottom:1rem}
+.big{font-size:2.4rem;font-weight:700;font-variant-numeric:tabular-nums}
+input,button{font:inherit;border-radius:8px;border:1px solid var(--line);padding:.6rem;min-width:0}
+input{width:100%;background:var(--bg);color:var(--ink);margin-bottom:.5rem}
+button{background:var(--acc);color:var(--on);border:0;font-weight:600;cursor:pointer}
+button.leise{background:none;color:var(--acc);border:1px solid var(--line)}
+.reihe{display:flex;gap:.5rem;align-items:center;justify-content:space-between}
+.reihe input{margin:0}
+progress{width:100%;height:1rem;accent-color:var(--coin)}
+ul{list-style:none;margin:0;padding:0}
+li{padding:.6rem 0;border-top:1px solid var(--line)}
+small,.mut{color:var(--mut)}
+#laeuft{border:2px solid var(--coin)}
+main.nur section:not(#einst){display:none}
+main{padding-bottom:5rem}
+main:not(.vl) #vsec{display:none}
+main.vl:not(.nur) section:not(#vsec){display:none}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:.5rem;padding:.6rem .6rem calc(.6rem + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line)}
+nav button{flex:1}
+#zoeffnen:not([hidden]){display:block;text-align:center;border:1px solid var(--acc);border-radius:8px;padding:.6rem;margin-top:.5rem;text-decoration:none}
+#laeuft.ueber{border-color:#e5484d;box-shadow:0 0 20px #e5484d}
+#laeuft.ueber #zeit{color:#e5484d}
+main:not(.neu) #nsec{display:none}
+main.neu:not(.nur) section:not(#nsec){display:none}
+details[name="geldaktion"]{border-top:1px solid var(--line)}
+details[name="geldaktion"] summary{cursor:pointer;color:var(--acc);font-weight:600;padding:.75rem 0}
+details[name="geldaktion"][open]{padding-bottom:.75rem}
+body.gesperrt>:not(#tor){display:none!important}
+body:not(.gesperrt)>#tor{display:none}
+#tor{max-width:26rem;margin:0 auto;padding:1rem}
+#tor input,#tor button{margin-top:.5rem}
+#vsec.auf>:not(h2):not(#vtabs):not(#aliste){display:none!important}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body class="gesperrt">
+<script>// Jedes Konto hat seinen eigenen Platz auf dem Gerät
+const SLOT=(()=>{try{return localStorage.getItem('auftrag_slot')||''}catch(e){return ''}})(),APP=SLOT||'[DEFAULT]';
+const fa=()=>firebase.app(APP).auth(),fs=()=>firebase.app(APP).firestore();</script>
+<div id="tor"><section>
+<h1>Aufträge</h1>
+<p>Melde dich an oder erstelle ein Konto, um die App zu benutzen.</p>
+<p><small>Version 7</small></p>
+<div id="kliste2"></div>
+<div id="kaus"><input id="kmail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Benutzername" aria-label="Benutzername">
+<input id="kpw" type="password" autocomplete="current-password" placeholder="Passwort (mind. 6 Zeichen)" aria-label="Passwort">
+<div class="reihe"><button id="kan" type="button">Anmelden</button><button id="kneu" type="button" class="leise">Registrieren</button></div>
+<button id="kvergessen" type="button" class="leise">Passwort vergessen</button>
+<p><small>Merk dir dein Passwort gut: Ohne E-Mail lässt es sich nicht zurücksetzen.</small></p></div>
+<p id="kmeld">Konto lädt nicht: Bitte Internet prüfen und neu öffnen.</p>
+</section></div>
+<main>
+<div class="reihe"><h1>Aufträge</h1><button class="leise" id="zahn" aria-label="Einstellungen" aria-expanded="false" style="font-size:1.5rem;line-height:1">⚙️</button></div>
+<section id="einst" hidden>
+<p id="wmeld">Bildschirm anlassen: wird geprüft …</p>
+<h2>Modus</h2>
+<label style="display:block"><input type="radio" name="modus" id="mein" style="width:auto"> Einzelmodus</label>
+<label style="display:block"><input type="radio" name="modus" id="mgr" style="width:auto"> Gruppenmodus</label>
+<div id="gbox" hidden><p id="gname"></p>
+<div id="gform" hidden><input id="gn" autocapitalize="none" placeholder="Gruppenname" aria-label="Gruppenname"><input id="gp" type="password" autocomplete="off" placeholder="Gruppenpasswort" aria-label="Gruppenpasswort">
+<div class="reihe"><button type="button" id="gbei">Beitreten</button><button type="button" id="gneu" class="leise">Gruppe erstellen</button></div></div>
+<button type="button" id="graus" class="leise" hidden>Gruppe verlassen</button><p id="gmeld"></p></div>
+<h2>Konten auf diesem Gerät</h2><div id="kliste"></div>
+<button type="button" class="leise" id="kplus">Weiteres Konto hinzufügen</button>
+<h2>Konto</h2>
+<div id="kein" hidden><p id="kwer"></p>
+<div id="kum" hidden><p><b>Benutzernamen holen</b><br><small>Dein Stand wird übernommen. Danach meldest du dich mit dem Namen an.</small></p>
+<input id="uname" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Neuer Benutzername" aria-label="Neuer Benutzername">
+<input id="upw" type="password" autocomplete="new-password" placeholder="Passwort (mind. 6 Zeichen)" aria-label="Neues Passwort">
+<button id="ugo" type="button">Benutzernamen holen</button></div><button id="kab" type="button" class="leise">Abmelden</button></div>
+<p id="kstat"></p><h2>Einstellungen</h2><div class="mut">Insgesamt verdient</div><div class="big" id="gesamt"></div><div class="mut">Durchschnitt pro Tag</div><div class="big" id="schnitt"></div><p class="mut">Wohin geht das Geld?</p><div id="wohin"></div>
+<p class="mut">Stand mitnehmen</p>
+<input type="file" id="datei" accept=".txt,.json" aria-label="Datei laden" onchange="this.files[0]&&this.files[0].text().then(t=>document.getElementById('code').value=t)">
+<textarea id="code" rows="3" style="width:100%;font:inherit" aria-label="Sicherungscode" placeholder="Code hier einfügen zum Importieren"></textarea>
+<div class="reihe"><button class="leise" id="exp">Exportieren</button><button class="leise" id="imp">Importieren</button></div>
+<p id="imeld" role="status"></p>
+<p class="mut">Fortschritt löschen</p>
+<div class="reihe"><button id="loesch" style="background:#c62828;color:#fff">Alles löschen</button><button class="leise" id="abbr" hidden>Abbrechen</button></div>
+<p id="lomeld" role="status"></p></section>
+<section>
+<div class="mut">Dein Guthaben</div>
+<div class="big" id="geld"></div>
+<p id="offen" hidden style="font-weight:700"></p>
+<div class="mut">Im Ziel-Topf</div><div class="big" id="spar"></div>
+<div id="zielText" class="mut"></div>
+<progress id="balken" max="1" value="0"></progress>
+<input id="gz" placeholder="Grund fürs Einlösen (optional)" aria-label="Grund fürs Einlösen" hidden>
+<button id="einloesen" style="width:100%;margin-bottom:.5rem" hidden></button>
+<button id="zoeffnen" style="width:100%;margin-top:.5rem">Ziel-Link öffnen</button>
+<details name="geldaktion"><summary>Ziel setzen oder ändern</summary>
+<div class="reihe"><input id="ziel" inputmode="decimal" placeholder="Geldziel in €" aria-label="Geldziel in Euro"><button id="zielBtn">Ziel setzen</button></div>
+<input id="zlink" type="url" placeholder="Link zum Ziel (optional)" aria-label="Link zum Ziel" style="margin-top:.5rem">
+</details>
+<details name="geldaktion"><summary>Geld abziehen</summary>
+<input id="grund" placeholder="Grund fürs Abziehen (optional)" aria-label="Grund fürs Abziehen">
+<div class="reihe"><input id="ab" inputmode="decimal" placeholder="Betrag in €" aria-label="Betrag abziehen"><button class="leise" id="abBtn">Abziehen</button></div>
+<button class="leise" id="abZiel" style="width:100%;margin-top:.5rem">Vom Ziel-Topf abziehen</button>
+</details>
+<details name="geldaktion"><summary>Ins Ziel verschieben</summary>
+<div class="reihe" style="margin-top:.5rem"><input id="um" inputmode="decimal" placeholder="Betrag in €" aria-label="Betrag ins Ziel verschieben"><button class="leise" id="umBtn">Ins Ziel verschieben</button></div>
+</details>
+<div id="meldung" role="status"></div>
+</section>
+<section id="laeuft" hidden>
+<h2 id="lName"></h2>
+<div class="big" id="zeit"></div>
+<p id="live"></p>
+<div id="knoepfe"><div class="reihe"><button class="leise" id="pause"></button><button id="ende">Aufgabe beenden</button></div></div>
+<div id="tg" hidden><input id="trink" inputmode="decimal" placeholder="Trinkgeld in € (optional)" aria-label="Trinkgeld in Euro"><div class="reihe"><button class="leise" id="zurueck">Zurück</button><button id="extra" type="button" class="leise" hidden></button>
+<button id="gut">Geld gutschreiben</button></div></div>
+</section>
+<section id="nsec">
+<h2>Neuer Auftrag</h2><p id="nmeld" role="status"></p>
+<input id="name" placeholder="Was ist zu tun?" aria-label="Auftrag">
+<div style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.5rem"><button type="button" class="leise" onclick="document.getElementById('name').value='Massieren'">Massieren</button><button type="button" class="leise" onclick="document.getElementById('name').value='Küche aufräumen'">Küche aufräumen</button></div>
+<input id="person" list="personen" autocomplete="off" placeholder="Name der Person" aria-label="Name der Person">
+<div id="chips" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.5rem"></div>
+<input id="lohn" inputmode="decimal" placeholder="Lohn pro Stunde, z. B. 13,90" aria-label="Lohn pro Stunde">
+<button type="button" class="leise" style="margin-bottom:.5rem" onclick="document.getElementById('lohn').value='13,90'">13,90 € pro Stunde</button>
+<button type="button" class="leise" style="margin-bottom:.5rem" onclick="document.getElementById('lohn').value='14,60'">14,60 € pro Stunde</button>
+<datalist id="personen"></datalist>
+<label class="mut" for="frist">Zu erledigen bis (optional)</label>
+<input id="frist" type="datetime-local">
+<input id="maxmin" inputmode="decimal" placeholder="Maximale Zeit in Minuten (optional)" aria-label="Maximale Zeit in Minuten">
+<input id="maxgeld" inputmode="decimal" placeholder="Maximales Geld in € (optional)" aria-label="Maximales Geld in Euro">
+<button id="neu">Auftrag einstellen</button>
+</section>
+<section><h2>Offene Aufträge</h2><ul id="liste"></ul><p id="ghinweis" hidden>Tritt unter ⚙️ einer Gruppe bei.</p><ul id="gliste" hidden></ul><p id="gmeld2"></p><div id="undo" hidden style="margin-top:.6rem"><span id="utext"></span> <button type="button" class="leise" id="uknopf">Rückgängig</button></div></section>
+<section id="vsec"><div id="vtabs" class="reihe" hidden><button type="button" id="ter">Erledigt</button><button type="button" id="tauf" class="leise">Aufgegeben</button></div><ul id="aliste" hidden></ul><h2>Verlauf</h2><select id="sort" aria-label="Verlauf sortieren" style="width:100%;font:inherit;padding:.6rem;border-radius:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line)"><option value="neu">Zuletzt gemacht</option><option value="offen">Noch nicht bezahlt zuerst</option></select>
+<details style="margin:.6rem 0"><summary style="cursor:pointer;color:var(--acc);font-weight:600">Personen auswählen</summary><div id="haken"></div></details><div id="sammel"></div><ul id="verlauf"></ul></section>
+
+</main>
+<nav><button id="tStart">Start</button><button id="tNeu" class="leise">Neuer Auftrag</button><button id="tVerlauf" class="leise">Verlauf</button></nav>
+<script>
+const $=i=>document.getElementById(i);
+let s={geld:0,ziel:0,auftraege:[],aktiv:null,verlauf:[]};
+try{Object.assign(s,JSON.parse(localStorage.getItem('auftrag'+SLOT)||'{}'))}catch(e){}
+const euro=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
+const cent=t=>{t=t.trim().replace('€','').trim();if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');const n=Math.round(Number(t)*100);return n>0?n:0};
+const ms=()=>s.aktiv?s.aktiv.summe+(s.aktiv.start?Date.now()-s.aktiv.start:0):0;
+const verdient=()=>Math.round(ms()/3600000*s.aktiv.lohn);
+const limit=()=>{const a=s.aktiv,l=[];if(a.maxMin)l.push(Math.round(a.maxMin/60*a.lohn));if(a.maxGeld)l.push(a.maxGeld);return l.length?Math.min(...l):Infinity};
+const basis=()=>Math.min(verdient(),limit());
+const mehr=()=>verdient()-basis();
+const dauer=m=>{const t=Math.floor(m/1000);return [t/3600,t/60%60,t%60].map(x=>String(Math.floor(x)).padStart(2,'0')).join(':')};
+const sag=t=>{$('meldung').textContent=t;$('nmeld').textContent=t};
+const titel=a=>a.name+(a.person?' für '+a.person:'');
+function feuerwerk(){
+const c=document.createElement('canvas'),x=c.getContext('2d'),w=c.width=innerWidth,h=c.height=innerHeight,start=performance.now();
+c.style.cssText='position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:20';document.body.append(c);
+let p=[],naechste=0;
+function bild(z){const t=z-start;
+if(t<3500&&t>=naechste){naechste=t+350;const X=w*(.15+Math.random()*.7),Y=h*(.15+Math.random()*.4),f=Math.random()*360;
+for(let i=0;i<70;i++){const r=Math.random()*Math.PI*2,v=1+Math.random()*4;p.push({x:X,y:Y,vx:Math.cos(r)*v,vy:Math.sin(r)*v,l:1,f})}}
+x.clearRect(0,0,w,h);p=p.filter(q=>q.l>0);
+for(const q of p){q.x+=q.vx;q.y+=q.vy;q.vy+=.05;q.l-=.014;x.globalAlpha=Math.max(q.l,0);x.fillStyle='hsl('+q.f+',95%,55%)';x.beginPath();x.arc(q.x,q.y,3,0,7);x.fill()}
+if(t<3500||p.length)requestAnimationFrame(bild);else c.remove()}
+requestAnimationFrame(bild)}
+const wahl=new Set();
+function betrag(t){const c=x=>x?Math.round(parseFloat(x.replace(/\./g,'').replace(',','.'))*100):0,m=(t||'').match(/ = \+([\d.]+,\d\d)(?:\s€ und ([\d.]+,\d\d)\s€ Trinkgeld)?/);return m?c(m[1])+c(m[2]):0}
+function absender(){try{const e=fa().currentUser.email;if(e.endsWith('@auftraegeapp.firebaseapp.com'))return e[0].toUpperCase()+e.slice(1,e.indexOf('@'))}catch(x){}return 'Fred'}
+function zuAlt(d){const f=new Date(d);f.setDate(f.getDate()+14);return Date.now()>f.getTime()}
+// Alle offenen Posten je Person zu einer Rechnung zusammenfassen
+function sammelrechnungen(verlauf){const p={};for(const v of verlauf){if(v.p||!v.d)continue;const m=(v.t||'').match(/^(.*?): \d+:\d\d:\d\d = \+([\d.]+,\d\d)/);if(!m)continue;
+const name=v.w??(m[1].match(/ für (.+)$/)||[])[1]??'';if(!name)continue;const auftrag=m[1].endsWith(' für '+name)?m[1].slice(0,-(' für '+name).length):m[1];
+(p[name]=p[name]||[]).push({d:v.d,auftrag,c:betrag(v.t),v})}
+const datum=x=>x.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}),geld=c=>(c/100).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const frist=new Date();frist.setDate(frist.getDate()+14);
+return Object.keys(p).sort((a,b)=>a.localeCompare(b,'de')).map(name=>{const l=p[name].sort((a,b)=>a.d-b.d),summe=geld(l.reduce((n,x)=>n+x.c,0));
+return {name,anzahl:l.length,summe,posten:l.map(x=>x.v),text:'Guten Tag '+name+',\nfür die genommenen Leistungen fällt folgende Rechnung an:\n'+l.map(x=>'- '+x.auftrag+' am '+datum(new Date(x.d))+' um '+new Date(x.d).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr: '+geld(x.c)).join('\n')+'\nGesamt: '+summe+'\nDie Rechnung ist bis zum '+datum(frist)+' zu zahlen.\nMit freundlichen Grüßen '+absender()}})}
+function sammelknoepfe(){$('sammel').replaceChildren(...sammelrechnungen(s.verlauf).map(r=>{const box=el('div',''),k=el('button','Rechnung für '+r.name+' kopieren ('+r.anzahl+' offen, '+r.summe+')');k.className='leise';k.style.cssText='width:100%;margin-top:.5rem';
+k.onclick=async()=>{try{await navigator.clipboard.writeText(r.text);k.textContent='Kopiert ✓'}catch(e){const f=el('textarea','');f.value=r.text;f.rows=8;f.style.cssText='width:100%;margin-top:.5rem';box.append(f);f.select();k.textContent='Unten markieren und kopieren'}};
+const z=el('button','Alles bezahlt ('+r.name+')');z.style.cssText='width:100%;margin-top:.3rem;color:#fff;background:#1b7f3b';let sicher=false,t;
+z.onclick=()=>{if(!sicher){sicher=true;z.textContent='Nochmal tippen: '+r.summe+' als bezahlt markieren';t=setTimeout(()=>{sicher=false;z.textContent='Alles bezahlt ('+r.name+')'},4000);return}
+clearTimeout(t);for(const v of r.posten)v.p=true;speichern()};
+box.append(k,z);return box}))}
+function rechnungstext(v){const t=v.t||v,m=t.match(/^(.*?): \d+:\d\d:\d\d = \+([\d.]+,\d\d)/);if(!m||!v.d)return '';
+const name=v.w??(m[1].match(/ für (.+)$/)||[])[1]??'',auftrag=name&&m[1].endsWith(' für '+name)?m[1].slice(0,-(' für '+name).length):m[1];
+const d=new Date(v.d),frist=new Date(v.d);frist.setDate(frist.getDate()+14);
+const datum=x=>x.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+return 'Guten Tag'+(name?' '+name:'')+',\nDurch die genommene Leistung von '+auftrag+' am '+datum(d)+' um '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr fällt die Rechnung von '+(betrag(t)/100).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' € an.\nDie Rechnung ist bis zum '+datum(frist)+' zu zahlen.\nMit freundlichen Grüßen '+absender()}
+function kopierknopf(li,v){const text=rechnungstext(v);if(!text)return;const k=el('button','Text kopieren');k.className='leise';k.style.marginLeft='.5rem';
+k.onclick=async()=>{try{await navigator.clipboard.writeText(text);k.textContent='Kopiert ✓'}catch(e){const f=el('textarea','');f.value=text;f.rows=7;f.style.cssText='width:100%;margin-top:.5rem';li.append(f);f.select();k.textContent='Unten markieren und kopieren'}};li.append(k)}
+function erinnern(li,t,gemacht){
+const k=el('button','Erinnern'),box=el('div',''),i=el('input',''),a=el('a','In Kalender eintragen');
+k.className='leise';k.style.marginLeft='.5rem';box.hidden=true;i.type='datetime-local';i.style.marginTop='.5rem';i.setAttribute('aria-label','Zeitpunkt der Erinnerung');
+a.download='erinnerung.ics';a.style.cssText='color:var(--acc);font-weight:600';
+const z=d=>{const n=x=>String(x).padStart(2,'0');return d.getFullYear()+n(d.getMonth()+1)+n(d.getDate())+'T'+n(d.getHours())+n(d.getMinutes())+'00'};
+// 7 Tage nach dem Auftrag; liegt das schon zurück, dann morgen um 17 Uhr
+let m=new Date(gemacht||0);m.setDate(m.getDate()+7);
+if(!gemacht||m<=Date.now()){m=new Date();m.setDate(m.getDate()+1);m.setHours(17,0,0,0)}
+i.value=z(m).replace(/(....)(..)(..)T(..)(..)../,'$1-$2-$3T$4:$5');
+const neu=()=>{const d=new Date(i.value);a.hidden=isNaN(d);if(a.hidden)return;const q=x=>x.replace(/[\\;,]/g,'\\$&'),titel=q('Bezahlung offen: '+t.split(': ')[0]);
+a.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Auftraege//DE','BEGIN:VEVENT','UID:'+Date.now()+'@auftraege','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART:'+z(d),'DTEND:'+z(new Date(d.getTime()+900000)),'SUMMARY:'+titel,'DESCRIPTION:'+q(t),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+titel,'TRIGGER:PT0S','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n'))};
+i.oninput=neu;neu();k.onclick=()=>box.hidden=!box.hidden;box.append(i,a);li.append(k,box)}
+function mitGrund(id){const g=$(id).value.trim();$(id).value='';return g?' (Grund: '+g+')':''}
+function sortiert(){const l=s.verlauf.map((v,i)=>[v,i]),art=$('sort').value;
+const text=v=>v.t||v,offen=v=>!v.p&&!text(v).startsWith('Abgezogen: ');
+if(art==='offen')l.sort((a,b)=>offen(b[0])-offen(a[0]));
+return l.filter(([v])=>!wahl.size||wahl.has(v.w??(text(v).match(/ für (.+?): \d\d:/)||[])[1]))}
+$('sort').onchange=()=>zeigen();
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function speichern(){try{localStorage.setItem('auftrag'+SLOT,JSON.stringify(s))}catch(e){sag('Speichern geht hier nicht.')}zeigen();window.geaendert&&window.geaendert()}
+let ac=null;
+function wecken(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}}
+document.addEventListener('pointerdown',wecken);
+function ton(){if(!ac||ac.state!=='running')return false;for(let i=0;i<3;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.35;o.frequency.value=880;g.gain.value=.3;o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.22)}return true}
+function tick(){const a=s.aktiv;if(!a)return;$('zeit').textContent=dauer(ms());$('live').textContent='Bisher verdient: '+euro(basis())+(mehr()?' (+'+euro(mehr())+')':'');
+$('extra').hidden=!a.fertig||!mehr();$('extra').textContent=a.extra?'✓ +'+euro(mehr())+' wird mitgezählt':'+'+euro(mehr())+' mitzählen';$('extra').className=a.extra?'':'leise';
+const ueber=!!((a.maxMin&&ms()>a.maxMin*60000)||(a.maxGeld&&verdient()>a.maxGeld));$('laeuft').classList.toggle('ueber',ueber);
+if(ueber&&!a.alarm&&ton()){a.alarm=true;speichern()}}
+function zeigen(){
+const namen=[...(s.personen||[]),...s.auftraege.map(a=>a.person),s.aktiv?.person,...s.verlauf.map(v=>v.w??((v.t||v).match(/ für (.+?): \d\d:/)||[])[1])];
+const alle=[...new Set(['Mama','Papa','JoJo',...namen.filter(Boolean).sort((a,b)=>a.localeCompare(b,'de'))])];
+$('personen').replaceChildren(...alle.map(n=>{const o=el('option','');o.value=n;return o}));
+$('chips').replaceChildren(...alle.map(n=>{const b=el('button',n);b.className='leise';b.onclick=()=>$('person').value=n;return b}));
+const jeder=el('button','Alle anzeigen');jeder.className='leise';jeder.onclick=()=>{wahl.clear();zeigen()};
+$('haken').replaceChildren(jeder,...alle.map(n=>{const l=el('label',''),h=el('input','');h.type='checkbox';h.checked=wahl.has(n);h.style.cssText='width:auto;margin:0 .5rem 0 0';h.onchange=()=>{h.checked?wahl.add(n):wahl.delete(n);zeigen()};l.style.cssText='display:block;padding:.4rem 0';l.append(h,n);return l}));
+$('einloesen').hidden=!s.ziel||(s.spar||0)<s.ziel;$('einloesen').textContent='Ziel einlösen (−'+euro(s.ziel)+')';
+$('zoeffnen').hidden=!s.link;
+if(document.activeElement!==$('zlink'))$('zlink').value=s.link||'';
+if(typeof s.gesamt!=='number')s.gesamt=s.geld+s.verlauf.reduce((sum,v)=>{const t=v.t||v,m=t.startsWith('Abgezogen: ')&&t.match(/([\d.]+,\d\d)/);return sum+(m?cent(m[1]):0)},0);
+$('gesamt').textContent=euro(s.gesamt);
+if(!s.seit&&s.gesamt)s.seit=Math.min(Date.now(),...s.verlauf.map(v=>v.d).filter(Boolean));
+const tag=d=>new Date(d).setHours(0,0,0,0),tage=s.seit?Math.round((tag(Date.now())-tag(s.seit))/86400000)+1:1;
+$('schnitt').textContent=euro(Math.round(s.gesamt/tage));
+$('gz').hidden=$('einloesen').hidden;
+$('spar').textContent=euro(s.spar||0);$('spar').style.color=s.spar<0?'#e5484d':'';
+$('wohin').replaceChildren(...['',...alle].map(n=>{const l=el('div',''),w=el('button',s.wohin&&s.wohin[n]?'Ziel':'Guthaben');l.className='reihe';l.style.padding='.2rem 0';w.className=s.wohin&&s.wohin[n]?'':'leise';w.onclick=()=>{s.wohin=s.wohin||{};s.wohin[n]=!s.wohin[n];speichern()};l.append(el('span',n||'Ohne Person'),w);return l}));
+$('um').placeholder=s.geld<0?'Leer = ganzes Minus':'Betrag in €';$('umBtn').textContent=s.geld<0?'Minus ins Ziel verschieben':'Ins Ziel verschieben';
+$('geld').textContent=euro(s.geld);$('geld').style.color=s.geld<0?'#e5484d':'';
+const rech=s.verlauf.filter(v=>v.d&&!v.p).map(v=>({d:v.d,m:(v.t||'').match(/^.*?: \d+:\d\d:\d\d = \+([\d.]+,\d\d)/)})).filter(x=>x.m);
+const summe=rech.reduce((n,x)=>n+betrag(x.m.input),0),spaet=rech.filter(x=>zuAlt(x.d)).length;
+$('offen').hidden=!rech.length;$('offen').textContent='Noch nicht bezahlt: '+euro(summe)+(spaet?' ('+spaet+' älter als 14 Tage)':'');$('offen').style.color=spaet?'#e5484d':'';
+$('balken').value=s.ziel?Math.min(1,(s.spar||0)/s.ziel):0;
+$('zielText').textContent=!s.ziel?'Noch kein Ziel gesetzt.':(s.spar||0)>=s.ziel?'Ziel erreicht: '+euro(s.ziel):'Noch '+euro(s.ziel-(s.spar||0))+' bis '+euro(s.ziel);
+$('laeuft').hidden=!s.aktiv;
+if(s.aktiv){$('knoepfe').hidden=!!s.aktiv.fertig;$('tg').hidden=!s.aktiv.fertig;$('lName').textContent=titel(s.aktiv)+' ('+euro(s.aktiv.lohn)+' pro Stunde)';$('pause').textContent=s.aktiv.start?'Pause':'Weiter';tick()}
+$('liste').replaceChildren(...s.auftraege.map((a,i)=>{
+const li=el('li',''),r=el('div',''),go=el('button','Starten'),weg=el('button','Löschen');
+r.className='reihe';weg.className='leise';go.disabled=!!s.aktiv;go.style.opacity=s.aktiv?.4:1;
+go.onclick=()=>{s.aktiv={...a,summe:0,start:Date.now()};s.auftraege.splice(i,1);speichern()};
+weg.onclick=()=>{s.auftraege.splice(i,1);merkeGeloescht(a,i);speichern()};
+const info=el('span',titel(a));info.append(el('br',''),el('small',euro(a.lohn)+' pro Stunde'));if(a.maxMin)info.append(el('br',''),el('small','Höchstens '+a.maxMin+' Minuten'));if(a.maxGeld)info.append(el('br',''),el('small','Höchstens '+euro(a.maxGeld)));if(a.frist)info.append(el('br',''),el('small','Bis '+new Date(a.frist).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' Uhr'));info.style.flex=1;
+if(a.frist&&a.frist<=Date.now()){const u=el('small','⚠ Überfällig');u.style.cssText='color:#e5484d;font-weight:700';info.append(el('br',''),u)}
+r.append(info,go,weg);li.append(r);return li}));
+if(!s.auftraege.length)$('liste').append(el('li','Noch keine Aufträge. Tippe unten auf „Neuer Auftrag“.'));
+sammelknoepfe();
+$('verlauf').replaceChildren(...sortiert().map(([v,i])=>{const t=v.t||v,li=el('li',t);if(v.d)li.append(el('br',''),el('small',new Date(v.d).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' Uhr'));if(t.startsWith('Abgezogen: '))return li;
+const b=el('button',v.p?'Bezahlt':'Noch nicht bezahlt');b.style.cssText='color:#fff;background:'+(v.p?'#1b7f3b':'#c62828');b.onclick=()=>{s.verlauf[i]={t,d:v.d,w:v.w,p:!v.p};speichern()};li.append(el('br',''),b);if(!v.p){if(v.d&&zuAlt(v.d)){li.style.cssText+=';border-left:4px solid #e5484d;padding-left:.6rem';const w=el('small',' ⚠ Älter als 14 Tage');w.style.cssText='color:#e5484d;font-weight:700';li.append(w)}kopierknopf(li,v);erinnern(li,t,v.d)}return li}));
+if(!s.verlauf.length)$('verlauf').append(el('li','Noch nichts erledigt.'));
+else if(!$('verlauf').children.length)$('verlauf').append(el('li','Keine Einträge für diese Personen.'));
+}
+const log=(t,d=Date.now(),w='')=>{s.verlauf.unshift({t,d,w});s.verlauf.length=Math.min(s.verlauf.length,1000)};
+$('neu').onclick=()=>{const name=$('name').value.trim(),lohn=cent($('lohn').value);
+if(!name||!lohn)return sag('Bitte Auftrag und Stundenlohn eingeben.');
+const p=$('person').value.trim();if(p)s.personen=[...new Set([...(s.personen||[]),p])];
+const fw=$('frist').value,frist=fw?new Date(fw).getTime():0;
+if(frist&&frist<=Date.now())return sag('Die Frist muss in der Zukunft liegen.');
+const maxMin=Number($('maxmin').value.trim().replace(',','.'))||0,maxGeld=cent($('maxgeld').value);
+const neuer={name,lohn,person:p,frist,maxMin,maxGeld},g=window.gruppenauftrag?window.gruppenauftrag(neuer):false;if(g===true)return;if(!g)s.auftraege.push(neuer);$('maxmin').value=$('maxgeld').value='';$('frist').value='';$('name').value=$('lohn').value=$('person').value='';sag('');speichern();tab('start')};
+$('pause').onclick=()=>{const a=s.aktiv;if(a.start){a.summe=ms();a.start=0}else a.start=Date.now();speichern()};
+$('ende').onclick=()=>{const a=s.aktiv;a.summe=ms();a.start=0;a.fertig=true;a.ende=Date.now();sag('');speichern()};
+$('zurueck').onclick=()=>{s.aktiv.fertig=false;s.aktiv.extra=false;speichern()};
+$('extra').onclick=()=>{s.aktiv.extra=!s.aktiv.extra;speichern()};
+$('gut').onclick=()=>{const w=$('trink').value.trim(),t=cent(w);if(w&&!t&&!/^0([.,]0*)?\s*€?$/.test(w))return sag('Bitte das Trinkgeld als Zahl eingeben, z. B. 2,50.');const plus=s.aktiv.extra?mehr():0,c=basis()+plus,vorher=s.spar||0,insZiel=!!(s.wohin&&s.wohin[s.aktiv.person||'']);if(insZiel)s.spar=vorher+c+t;else s.geld+=c+t;s.gesamt+=c+t;if(s.ziel&&vorher<s.ziel&&(s.spar||0)>=s.ziel)feuerwerk();if(s.aktiv.auftraggeber&&window.meldeErledigt)meldeErledigt(s.aktiv,c+t);log(titel(s.aktiv)+': '+dauer(ms())+' = +'+euro(c)+(t?' und '+euro(t)+' Trinkgeld':'')+(plus?' (davon '+euro(plus)+' über dem Limit)':'')+(insZiel?' (ins Ziel)':''),s.aktiv.ende,s.aktiv.person);sag(euro(c+t)+' gutgeschrieben.');s.aktiv=null;$('trink').value='';speichern()};
+$('zielBtn').onclick=()=>{const c=cent($('ziel').value);let l=$('zlink').value.trim();if(l&&!/^https?:\/\//i.test(l))l='https://'+l;
+if(!c&&!(l&&s.ziel))return sag('Bitte einen Zielbetrag eingeben.');if(c){s.ziel=c;s.link=l}else s.link=l;$('ziel').value='';sag('');speichern()};
+$('einloesen').onclick=()=>{const c=s.ziel;if(!c||(s.spar||0)<c)return;s.spar-=c;s.ziel=0;s.link='';log('Abgezogen: Ziel −'+euro(c)+mitGrund('gz'));sag('Ziel eingelöst, '+euro(c)+' abgezogen.');speichern()};
+const abziehen=vomZiel=>{const c=cent($('ab').value);if(!c)return sag('Bitte einen Betrag eingeben.');if(vomZiel)s.spar=(s.spar||0)-c;else s.geld-=c;log('Abgezogen: −'+euro(c)+(vomZiel?' (vom Ziel)':'')+mitGrund('grund'));$('ab').value='';sag(euro(c)+' abgezogen.');speichern()};
+$('abBtn').onclick=()=>abziehen(false);$('abZiel').onclick=()=>abziehen(true);
+setInterval(tick,500);zeigen();
+// Bildschirm anlassen, solange die App sichtbar ist
+let wach=null,wartet=false;
+const wmeld=t=>{const e=document.getElementById('wmeld');if(e)e.textContent='Bildschirm anlassen: '+t};
+async function wachbleiben(){if(wartet||document.visibilityState!=='visible'||(wach&&!wach.released))return;
+if(!('wakeLock' in navigator))return wmeld('wird von diesem Browser nicht unterstützt');
+wartet=true;try{wach=await navigator.wakeLock.request('screen');wmeld('aktiv ✓');wach.addEventListener('release',()=>{wmeld('unterbrochen');setTimeout(wachbleiben,1000)})}catch(e){wmeld('blockiert ('+e.name+')')}wartet=false}
+document.addEventListener('visibilitychange',wachbleiben);document.addEventListener('click',wachbleiben);setInterval(wachbleiben,10000);wachbleiben();
+// Überfällige Aufträge bleiben stehen; Liste neu zeichnen, sobald eine Frist abläuft
+const ueberfaellig=()=>s.auftraege.filter(a=>a.frist&&a.frist<=Date.now()).length;
+let ueber=ueberfaellig();
+setInterval(()=>{const n=ueberfaellig();if(n!==ueber){ueber=n;zeigen()}},1000);
+// Löschen 10 Sekunden lang rückgängig machen
+let geloescht=null,uzeit;
+function merkeGeloescht(a,i){geloescht={a,i};$('utext').textContent='„'+a.name+'“ gelöscht.';$('undo').hidden=false;clearTimeout(uzeit);uzeit=setTimeout(()=>{$('undo').hidden=true;geloescht=null},10000)}
+$('uknopf').onclick=()=>{if(!geloescht)return;s.auftraege.splice(geloescht.i,0,geloescht.a);geloescht=null;$('undo').hidden=true;speichern()};
+// einmalig den Stand aus einem früheren Account auf dieses Gerät holen
+(async()=>{try{if(localStorage.getItem('auftrag'+SLOT))return;
+const db=await claude.use('db'),u=await claude.use('user'),uid=u&&await u.id();if(!db||!uid)return;
+const l=JSON.parse(localStorage.getItem('auftrag_login')||'null'),docs=(await db.collection('data/users/'+uid).get()).docs;
+const d=docs.find(x=>l&&x.id==='k_'+l.id)||docs[0];if(!d||localStorage.getItem('auftrag'+SLOT))return;
+Object.assign(s,JSON.parse(d.data().stand));speichern()}catch(e){}})();
+$('zahn').onclick=()=>{const e=$('einst');e.hidden=!e.hidden;setze(0);document.querySelector('main').classList.toggle('nur',!e.hidden);$('zahn').setAttribute('aria-expanded',!e.hidden)};
+let stufe=0;
+const stufen=['Alles löschen','Bestätigen (1 von 3)','Bestätigen (2 von 3)','Endgültig löschen (3 von 3)'];
+function setze(n,t=''){stufe=n;$('loesch').textContent=stufen[n];$('abbr').hidden=!n;$('lomeld').textContent=t}
+$('abbr').onclick=()=>setze(0);
+$('loesch').onclick=()=>{if(stufe<3)return setze(stufe+1,'Guthaben, Ziel, Aufträge und Verlauf werden gelöscht (wenn du angemeldet bist, auch im Konto). Das kann man nicht rückgängig machen.');
+s={geld:0,ziel:0,auftraege:[],aktiv:null,verlauf:[],gesamt:0};wahl.clear();$('code').value='';sag('');speichern();setze(0,'Alles wurde gelöscht.')};
+function tab(v){if(!$('einst').hidden)$('zahn').click();const c=document.querySelector('main').classList;c.toggle('vl',v==='verlauf');c.toggle('neu',v==='neu');for(const [id,n] of [['tStart','start'],['tNeu','neu'],['tVerlauf','verlauf']])$(id).className=n===v?'':'leise';sag('');scrollTo(0,0)}
+$('tStart').onclick=()=>tab('start');$('tNeu').onclick=()=>tab('neu');$('tVerlauf').onclick=()=>tab('verlauf');
+$('zoeffnen').onclick=()=>{if(!s.link)return sag('Noch kein Link gespeichert. Füg ihn oben ins Link-Feld ein.');window.open(s.link,'_blank','noopener')};
+$('umBtn').onclick=()=>{const minus=s.geld<0,c=cent($('um').value)||(minus&&!$('um').value.trim()?-s.geld:0),vorher=s.spar||0;if(!c||c>Math.abs(s.geld))return sag('Bitte einen Betrag bis zur Höhe deines Guthabens oder Minus eingeben.');const x=minus?-c:c;s.geld-=x;s.spar=vorher+x;$('um').value='';sag(euro(x)+' ins Ziel verschoben.');if(s.ziel&&vorher<s.ziel&&s.spar>=s.ziel)feuerwerk();speichern()};
+$('exp').onclick=()=>{$('code').value=JSON.stringify(s);$('code').select();$('imeld').textContent='Kopiere den ganzen Code.'};
+let sicher='';
+$('imp').onclick=()=>{try{const t=$('code').value.trim(),n=JSON.parse(t);if(n.zusatz){if(s.wa){$('imeld').textContent='Dieser Verlauf ist schon drin.';return}
+s.geld+=n.geld;s.gesamt=(s.gesamt||0)+n.gesamt;s.seit=Math.min(s.seit||Date.now(),n.seit);s.verlauf=[...s.verlauf,...n.verlauf].sort((a,b)=>(b.d||0)-(a.d||0));s.wa=true;$('code').value='';$('imeld').textContent='Verlauf hinzugefügt.';speichern();return}if(typeof n.geld!=='number'||!Array.isArray(n.verlauf)||!Array.isArray(n.auftraege))throw 0;
+if(sicher!==t){sicher=t;$('imeld').textContent='Das ersetzt deinen Stand hier. Zum Bestätigen nochmal tippen.';return}
+s=n;sicher='';$('code').value='';$('imeld').textContent='Importiert.';speichern()}catch(e){$('imeld').textContent='Der Code ist nicht gültig.'}};
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+// Konto und Abgleich über Firebase
+(()=>{
+const status=t=>{$('kmeld').textContent=t;$('kstat').textContent=t};
+if(!window.firebase){status('Konto gerade nicht erreichbar. Bitte mit Internet neu öffnen.');return}
+firebase.initializeApp({apiKey:'AIzaSyD7mqDQRToHHQdY4JZ7-mzfTx-f8ggpToU',authDomain:'auftraegeapp.firebaseapp.com',projectId:'auftraegeapp',storageBucket:'auftraegeapp.firebasestorage.app',messagingSenderId:'669402027642',appId:'1:669402027642:web:d500928901c9470d960dc3'},APP);
+const auth=fa(),db=fs(),leer=()=>({geld:0,ziel:0,auftraege:[],aktiv:null,verlauf:[],gesamt:0});
+let user=null,busy=false,nochmal=false,zaehler=0,stopp=null;
+const meta=()=>{try{return JSON.parse(localStorage.getItem('auftrag_sync'+SLOT))||{}}catch(e){return {}}};
+const merke=m=>localStorage.setItem('auftrag_sync'+SLOT,JSON.stringify(m));
+async function abgleich(){
+if(!user)return;if(busy){nochmal=true;return}busy=true;nochmal=false;
+const uid=user.uid,n=zaehler,m=meta(),ref=db.collection('staende').doc(uid);
+try{
+const r=await db.runTransaction(async tx=>{const d=await tx.get(ref);
+if(!d.exists){const fremd=m.uid&&m.uid!==uid&&localStorage.getItem('auftrag_umzug')!==m.uid,stand=JSON.stringify(fremd?leer():s);tx.set(ref,{stand,rev:1});return {rev:1,nimm:fremd?stand:null}}
+const c=d.data(),gleich=m.uid===uid&&m.rev===c.rev;
+if(!gleich)return {rev:c.rev,nimm:c.stand};
+if(m.dirty){tx.set(ref,{stand:JSON.stringify(s),rev:c.rev+1});return {rev:c.rev+1}}
+return {rev:c.rev}});
+if(user&&user.uid===uid){
+if(localStorage.getItem('auftrag_umzug')!==uid)localStorage.removeItem('auftrag_umzug');
+if(r.nimm){localStorage.setItem('auftrag_backup',JSON.stringify(s));s=Object.assign(leer(),JSON.parse(r.nimm));localStorage.setItem('auftrag'+SLOT,JSON.stringify(s));merke({uid,rev:r.rev});zeigen()}
+else{const offen=zaehler!==n;merke({uid,rev:r.rev,dirty:offen});if(offen)nochmal=true}
+status('Abgeglichen ✓')}
+}catch(e){status(e.code==='permission-denied'?'Kein Zugriff. Bitte die Firestore-Regeln prüfen.':'Noch nicht abgeglichen. Wird nachgeholt.')}
+busy=false;if(nochmal)abgleich()}
+window.geaendert=()=>{zaehler++;const m=meta();if(m.uid){m.dirty=true;merke(m)}abgleich()};
+auth.onAuthStateChanged(u=>{user=u;if(stopp){stopp();stopp=null}
+$('kaus').hidden=!!u;$('kein').hidden=!u;document.body.classList.toggle('gesperrt',!u);
+$('kum').hidden=!u||u.email.endsWith('@auftraegeapp.firebaseapp.com');
+if(!u)return status('');
+$('kwer').textContent='Angemeldet als '+u.email.replace('@auftraegeapp.firebaseapp.com','');status('Gleiche ab …');
+stopp=db.collection('staende').doc(u.uid).onSnapshot(()=>abgleich(),()=>status('Kein Zugriff. Bitte die Firestore-Regeln prüfen.'));abgleich()});
+addEventListener('online',abgleich);document.addEventListener('visibilitychange',()=>{if(!document.hidden)abgleich()});setInterval(()=>{if(meta().dirty)abgleich()},15000);
+const fehler={'auth/email-already-in-use':'Dieser Benutzername ist schon vergeben.','auth/invalid-email':'Der Benutzername ist ungültig.','auth/weak-password':'Das Passwort braucht mindestens 6 Zeichen.','auth/invalid-credential':'Benutzername oder Passwort ist falsch.','auth/invalid-login-credentials':'Benutzername oder Passwort ist falsch.','auth/missing-password':'Bitte ein Passwort eingeben.','auth/network-request-failed':'Keine Internetverbindung.'};
+// Firebase verlangt eine E-Mail-Form: aus dem Benutzernamen wird intern eine Adresse. Alte E-Mail-Konten gehen weiter.
+const ENDE='@auftraegeapp.firebaseapp.com';
+const adresse=n=>n.includes('@')?n:/^[a-z0-9._-]{3,20}$/.test(n)&&!/^\.|\.$|\.\./.test(n)?n+ENDE:null;
+const mach=async(f,ok)=>{const a=adresse($('kmail').value.trim().toLowerCase());if(!a)return status('Benutzername: 3 bis 20 Zeichen, nur Buchstaben ohne Umlaute, Zahlen, Punkt, _ oder -.');
+status('Bitte warten …');try{await f(a,$('kpw').value);$('kpw').value='';if(ok)status(ok)}catch(e){status(fehler[e.code]||'Das hat nicht geklappt ('+(e.code||e.message)+').')}};
+$('kan').onclick=()=>mach((m,p)=>auth.signInWithEmailAndPassword(m,p));
+$('kneu').onclick=()=>mach((m,p)=>auth.createUserWithEmailAndPassword(m,p));
+$('kvergessen').onclick=()=>$('kmail').value.includes('@')?mach(m=>auth.sendPasswordResetEmail(m),'Falls es das Konto gibt, kommt gleich eine E-Mail.'):status('Bei einem Benutzernamen kann das Passwort nicht zurückgesetzt werden.');
+// E-Mail-Konto auf Benutzernamen umziehen: neues Konto anlegen, das den Stand dieses Geräts bekommt
+$('ugo').onclick=async()=>{const n=$('uname').value.trim().toLowerCase(),a=n.includes('@')?null:adresse(n),p=$('upw').value;
+if(!a)return status('Benutzername: 3 bis 20 Zeichen, nur Buchstaben ohne Umlaute, Zahlen, Punkt, _ oder -.');
+if(p.length<6)return status('Das Passwort braucht mindestens 6 Zeichen.');
+status('Bitte warten …');await abgleich();for(let i=0;i<50&&busy;i++)await new Promise(r=>setTimeout(r,100));
+const m=meta();if(busy||!user||m.uid!==user.uid||m.dirty)return status('Erst muss alles abgeglichen sein. Bitte Internet prüfen.');
+localStorage.setItem('auftrag_umzug',m.uid);
+try{await auth.createUserWithEmailAndPassword(a,p);$('uname').value=$('upw').value=''}catch(e){localStorage.removeItem('auftrag_umzug');status(fehler[e.code]||'Das hat nicht geklappt ('+(e.code||e.message)+').')}};
+$('kab').onclick=()=>auth.signOut();
+})();
+</script>
+<script>
+// Gruppenmodus
+(()=>{
+if(!(window.firebase&&firebase.auth&&firebase.firestore))return;
+const db=fs(),auth=fa();
+const gross=n=>n.charAt(0).toUpperCase()+n.slice(1);
+const ich=()=>{const e=auth.currentUser&&auth.currentUser.email;return e&&e.endsWith('@auftraegeapp.firebaseapp.com')?e.split('@')[0]:''};
+const an=()=>s.modus==='gruppe',gr=id=>db.collection('gruppen').doc(id);
+const melde=t=>{$('gmeld').textContent=$('gmeld2').textContent=t};
+let key='',stopp=null,stopp2=null,jobs=[],auf=false,meine=[];
+window.meldeErledigt=(a,betrag)=>gr(a.gruppe).collection('erledigt').add({name:a.name,auftraggeber:a.auftraggeber,macher:auth.currentUser.uid,von:ich(),betrag,d:Date.now()}).catch(()=>sag('Der Auftraggeber sieht den Auftrag nicht. Bitte Regeln und Internet prüfen.'));
+function reiter(){const g=an()&&!!s.gruppe&&!!ich();if(!g)auf=false;$('vtabs').hidden=!g;$('aliste').hidden=!auf;$('vsec').classList.toggle('auf',auf);$('ter').className=auf?'leise':'';$('tauf').className=auf?'':'leise';
+$('aliste').replaceChildren(...meine.map(x=>{const li=el('li',x.name);li.append(el('br',''),el('small','Erledigt von '+gross(x.von)+' · '+euro(x.betrag)+' · '+new Date(x.d).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})));return li}));
+if(!meine.length)$('aliste').append(el('li','Noch keiner deiner Aufträge wurde erledigt.'))}
+$('ter').onclick=()=>{auf=false;reiter()};$('tauf').onclick=()=>{auf=true;reiter()};
+async function nehmen(j){if(s.aktiv)return melde('Beende zuerst deinen laufenden Auftrag.');
+const ref=gr(s.gruppe).collection('auftraege').doc(j.id);
+try{await db.runTransaction(async tx=>{if(!(await tx.get(ref)).exists)throw{code:'weg'};tx.delete(ref)})}catch(e){return melde(e.code==='weg'?'Der Auftrag ist schon vergeben.':'Das hat nicht geklappt. Bitte Internet prüfen.')}
+const{id,von,uid,...a}=j;s.aktiv={...a,auftraggeber:uid,gruppe:s.gruppe,person:gross(von),summe:0,start:Date.now()};melde('');speichern()}
+function liste(){$('gliste').replaceChildren(...jobs.map(j=>{const li=el('li',''),eigen=j.uid===auth.currentUser.uid,info=el('span',j.name);
+info.append(el('br',''),el('small','Von '+gross(j.von)+' · '+euro(j.lohn)+' pro Stunde'));
+if(j.maxMin)info.append(el('br',''),el('small','Höchstens '+j.maxMin+' Minuten'));if(j.maxGeld)info.append(el('br',''),el('small','Höchstens '+euro(j.maxGeld)));
+if(j.frist)info.append(el('br',''),el('small',(j.frist<=Date.now()?'⚠ Überfällig, bis ':'Bis ')+new Date(j.frist).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})));
+info.style.flex=1;const b=el('button',eigen?'Löschen':'Starten');b.onclick=eigen?()=>gr(s.gruppe).collection('auftraege').doc(j.id).delete():()=>nehmen(j);
+const r=el('div','');r.className='reihe';r.append(info,b);li.append(r);return li}));
+if(!jobs.length)$('gliste').append(el('li','Noch keine Gruppenaufträge.'))}
+function gruppe(){const g=an(),drin=g&&!!s.gruppe&&!!ich();
+$('mein').checked=!g;$('mgr').checked=g;$('gbox').hidden=!g;$('gform').hidden=!ich()||drin;$('graus').hidden=!drin;
+$('gname').textContent=drin?'Deine Gruppe: '+s.gruppe:ich()?'':'Für Gruppen brauchst du zuerst einen Benutzernamen.';
+for(const id of ['person','chips'])$(id).style.display=g?'none':'';
+$('liste').hidden=g;$('gliste').hidden=!drin;$('ghinweis').hidden=!g||drin;
+const k=drin?auth.currentUser.uid+'/'+s.gruppe:'';reiter();if(k===key)return;key=k;if(stopp)stopp();if(stopp2)stopp2();stopp=stopp2=null;jobs=[];meine=[];reiter();$('gliste').replaceChildren();melde('');
+if(k)stopp2=gr(s.gruppe).collection('erledigt').where('auftraggeber','==',auth.currentUser.uid).onSnapshot(q=>{meine=q.docs.map(d=>d.data()).sort((a,b)=>b.d-a.d);reiter()},()=>melde('Kein Zugriff. Sind die neuen Regeln veröffentlicht?'));
+if(k)stopp=gr(s.gruppe).collection('auftraege').onSnapshot(q=>{jobs=q.docs.map(d=>({...d.data(),id:d.id}));liste()},()=>{key='';melde('Kein Zugriff auf die Gruppe. Regeln und Internet prüfen.')})}
+const alt=zeigen;window.zeigen=()=>{alt();gruppe()};
+auth.onAuthStateChanged(()=>zeigen());
+$('mein').onchange=()=>{s.modus='einzel';speichern()};$('mgr').onchange=()=>{s.modus='gruppe';speichern()};
+async function rein(neu){const g=$('gn').value.trim().toLowerCase(),p=$('gp').value,u=auth.currentUser.uid;
+if(!/^[a-z0-9_-]{3,20}$/.test(g))return melde('Gruppenname: 3 bis 20 Zeichen (a–z, Zahlen, _ oder -).');
+if(p.length<4)return melde('Das Gruppenpasswort braucht mindestens 4 Zeichen.');
+melde('Bitte warten …');
+try{const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(g+':'+p)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const da=(await gr(g).get()).exists;
+if(neu&&da)return melde('Diesen Gruppennamen gibt es schon.');if(!neu&&!da)return melde('Diese Gruppe gibt es nicht.');
+const mit=gr(g).collection('mitglieder').doc(u);
+if(neu){const b=db.batch();b.set(gr(g),{besitzer:u});b.set(gr(g).collection('geheim').doc('pw'),{schluessel:hash});b.set(mit,{schluessel:hash});await b.commit()}else await mit.set({schluessel:hash});
+s.gruppe=g;$('gn').value=$('gp').value='';melde('');speichern()
+}catch(e){melde(e.code==='permission-denied'?(neu?'Kein Zugriff. Sind die neuen Regeln veröffentlicht?':'Falsches Passwort (oder die neuen Regeln fehlen).'):'Das hat nicht geklappt. Bitte Internet prüfen.')}}
+$('gneu').onclick=()=>rein(true);$('gbei').onclick=()=>rein(false);
+$('graus').onclick=()=>{gr(s.gruppe).collection('mitglieder').doc(auth.currentUser.uid).delete().catch(()=>{});s.gruppe='';speichern()};
+window.gruppenauftrag=a=>{if(!an())return false;if(!s.gruppe||!ich()){sag('Tritt zuerst in den Einstellungen einer Gruppe bei.');return true}
+const{person,...rest}=a;gr(s.gruppe).collection('auftraege').add({...rest,von:ich(),uid:auth.currentUser.uid}).catch(()=>melde('Der Auftrag wurde nicht gespeichert. Bitte erneut einstellen.'));return false||'gesendet'};
+$('neu').addEventListener('click',()=>{if(an())$('person').value=gross(ich())},true);
+zeigen()})();
+</script>
+<script>
+// Zwischen Konten wechseln
+(()=>{
+if(!(window.firebase&&firebase.auth))return;
+const lies=()=>{try{return JSON.parse(localStorage.getItem('auftrag_konten'))||{}}catch(e){return {}}};
+const geh=p=>{localStorage.setItem('auftrag_slot',p);location.reload()};
+function zeige(u){const k=lies();if(u)k[SLOT]=u.email.replace('@auftraegeapp.firebaseapp.com','');else delete k[SLOT];localStorage.setItem('auftrag_konten',JSON.stringify(k));
+for(const id of ['kliste','kliste2'])$(id).replaceChildren(...Object.entries(k).filter(([p])=>id==='kliste'||p!==SLOT).map(([p,n])=>{const b=el('button',p===SLOT?'✓ '+n+' (aktiv)':'Zu '+n+' wechseln');b.type='button';b.className='leise';b.style.cssText='width:100%;margin-top:.4rem';b.disabled=p===SLOT;b.onclick=()=>geh(p);return b}))}
+fa().onAuthStateChanged(zeige);
+$('kplus').onclick=()=>geh('k'+Date.now())})();
+</script>
+</body>
+</html>
